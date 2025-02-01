@@ -1,0 +1,269 @@
+import React, { useState, useEffect } from "react";
+import axios from "axios";
+
+const PackageInsurance= () => {
+  const [customername, setcustomername] = useState('');
+  const [locationname, setlocationname] = useState('');
+  const [address, setaddress] = useState('');
+  const [sectiondetails, setsectiondetails] = useState([{ sectionId: '47', sectionname: 'Health', sumInsured: 6000000 }]);
+  const [customerreferenceno, setcustomerreferenceno] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  // const [policie, setPolicie] = useState([]);
+  const [policies] = useState([
+    { id: 111, name: 'Homeowners Insurance',type:'building' },
+    { id: 112, name: 'Landlord Insurance',type:'building'  },
+    { id: 113, name: 'Commercial Building Insurance',type:'building'  },
+    { id: 114, name: 'Property Insurance',type:'building' },
+    { id: 115, name: 'Flood Insurance',type:'building'  },
+    { id: 101, name: 'Health Insurance',type:'common' },
+    { id: 102, name: 'Car Insurance',type:'common' },
+    { id: 103, name: 'Home Insurance',type:'common' },
+    { id: 104, name: 'Life Insurance',type:'common' },
+    { id: 105, name: 'Travel Insurance',type:'common' },
+  ]);
+  const [selectedPolicies, setSelectedPolicies] = useState([]); 
+  const [amounts, setAmounts] = useState({});
+
+//    This allows the user to select or deselect multiple policies by clicking checkboxes,
+//After selecting Health Insurance (ID 111): [101]
+//After selecting Car Insurance (ID 112): [101, 102]
+    const handlePolicySelect = (PolicyId) => {
+      setSelectedPolicies((prevSelectedPolicies) => {
+        if (prevSelectedPolicies.includes(PolicyId)) {
+          return prevSelectedPolicies.filter((id) => id !== PolicyId); 
+        } else {
+          return [...prevSelectedPolicies, PolicyId]; 
+        }
+      });
+    };
+
+//After entering an amount for Health Insurance (ID 101) as 5000: {101: 5000}
+//After entering an amount for Car Insurance (ID 102) as 2000: {101: 5000, 102: 2000}
+//When a user enters an amount for a selected policy, the handleAmountChange function updates the amounts state object.
+//  The key is the policyId, and the value is the amount entered by the user.
+
+  const handleAmountChange = (PolicyId, value) => {
+    setAmounts((prevAmounts) => ({
+      ...prevAmounts,
+      [PolicyId]: value,
+    }));
+  };
+
+  const handlesubmit=()=>{
+    const insurancedata ={
+      customername,
+      locationname,
+      address,
+      // sectiondetails,
+      policies:selectedPolicies.map((PolicyId) => ({
+      PolicyId,
+      amount: amounts[PolicyId] || 0,
+    })),
+  }
+  axios
+  .post("http://localhost:3001/api/package", insurancedata) 
+  .then((response) => {
+    console.log(response.data);
+    console.log(response.data.customerreferenceno);
+
+    if (response.data.customerreferenceno) {
+
+      setcustomerreferenceno(response.data.customerreferenceno);
+      alert("Insurance data saved successfully!");
+      fetchdata(response.data.customerreferenceno);
+  }
+  })
+  .catch((error) => {
+    if (error.response) {
+    console.log(error.response.data.message);
+    alert('Failed to submit data. Please try again.');
+    } else {
+      console.error("Error adding insurance:", error);
+    }
+  });
+  
+
+}
+
+   const fetchdata = async () => {
+    try {
+        const response = await axios.get(`http://localhost:3001/api/get-package-data/${customerreferenceno}`);
+        console.error("response", response);
+
+        const data = response.data;
+        console.error("data:", data);
+
+        
+
+        if (data && data.length > 0) {       
+        setcustomername(data[0].customername);
+      setlocationname(data[0].locationname);
+      setaddress(data[0].address);
+  const policies = data.map(item => item.PolicyId);
+  const amounts = data.reduce((acc, item) => {
+    acc[item.PolicyId] = item.amount;
+    return acc;
+  }, {});
+
+  // setPolicie(data);
+  setSelectedPolicies(policies);
+  setAmounts(amounts);    
+    // setsectiondetails(data.sectiondetails || [{ sectionId: '', sectionname: '', sumInsured: '' }]);
+        setIsEditing(true); 
+}
+    } catch (error) {
+        console.error("Error fetching data:", error.response?.data || error.message);
+        alert("No data found for the given reference!");
+    }
+};
+
+
+const handleupdate = async (e) => {
+  e.preventDefault();
+
+  const updatedData = {
+    customerreferenceno,
+    customername,
+    locationname,
+    address,
+    policies: selectedPolicies.map((PolicyId) => ({
+      PolicyId,
+      amount: amounts[PolicyId] || 0, 
+    })),
+    // sectiondetails,
+  };
+
+ 
+
+  try {
+    const response = await axios.put("http://localhost:3001/api/update-package-data", updatedData);
+    alert(response.data.message);
+    setIsEditing(false); 
+  } catch (error) {
+    console.error("Error updating data:", error.response?.data || error.message);
+    alert("Failed to update data.");
+  }
+};
+
+
+ 
+
+  return (
+    <div>
+      <h1>Insurance form</h1>
+    
+        
+      {isEditing ? (
+        <form onSubmit={handleupdate}>
+          <input
+            type="text"
+            placeholder="Customer Name"
+            value={customername}
+            onChange={(e) => setcustomername(e.target.value)}
+            required
+          />
+          
+          <input
+            type="text"
+            placeholder="Location Name"
+            value={locationname}
+            onChange={(e) => setlocationname(e.target.value)}
+            required
+          />
+          
+          <input
+            type="text"
+            placeholder="Address"
+            value={address}
+            onChange={(e) => setaddress(e.target.value)}
+            required
+          />
+
+            {/* Policy Selection and Amounts */}
+            {policies.map((policy) => (
+            <div key={policy.id}>
+              <input
+                type="checkbox"
+                id={`policy-${policy.id}`}
+                checked={selectedPolicies.includes(policy.id)}
+                onChange={() => handlePolicySelect(policy.id)}
+              />
+              <label htmlFor={`policy-${policy.id}`}>{policy.name}</label>
+
+              {/* Show amount input if policy is selected */}
+              {selectedPolicies.includes(policy.id) && (
+                <input
+                  type="number"
+                  placeholder="Enter amount"
+                  value={amounts[policy.id] || ''}
+                  onChange={(e) => handleAmountChange(policy.id, e.target.value)}
+                />
+              )}
+            </div>
+          ))}
+          
+          <button type="submit">Update Insurance</button>
+        </form>
+      ) : (
+        <div>
+
+          
+        <input
+                type="text"
+                placeholder="customer name"
+                value={customername}
+                onChange={(e)=>setcustomername(e.target.value)}
+                required
+              />
+
+<input
+                type="text"
+                placeholder="location name"
+                value={locationname}
+                onChange={(e)=>setlocationname(e.target.value)}
+                required
+              />
+
+              
+<input
+                type="text"
+                placeholder="address"
+                value={address}
+                onChange={(e)=>setaddress(e.target.value)}
+                required
+              />
+               {/* Render all available policies */}
+        
+        {policies.map((policy) => (
+          <div key={policy.id}>
+            {/* When a user selects a checkbox (i.e., selects a policy), an input field for the amount is displayed for that policy.
+The handlePolicySelect function handles the logic for adding/removing policies from the selectedPolicies array.
+The handleAmountChange function updates the amount associated with the selected policy in the amounts state. */}
+            <input
+              type="checkbox"
+              id={`policy-${policy.id}`}
+              checked={selectedPolicies.includes(policy.id)}
+              onChange={() => handlePolicySelect(policy.id)}
+            />
+            <label htmlFor={`policy-${policy.id}`}>{policy.name}</label>
+
+            {/* If the policy is selected, show an input for the amount */}
+            {selectedPolicies.includes(policy.id) && (
+              <input
+                type="number"
+                placeholder="Enter amount"
+                value={amounts[policy.id] || ''}
+                onChange={(e) => handleAmountChange(policy.id, e.target.value)}
+              />
+            )}
+          </div>
+        ))}
+          <button onClick={handlesubmit}>Add Insurance</button>
+        </div>
+      )}
+        
+    </div>
+  );
+};
+
+export default PackageInsurance;
