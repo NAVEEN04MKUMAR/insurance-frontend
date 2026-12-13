@@ -1,1 +1,23 @@
-node_modules
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+
+# environment
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+
+# editor / OS
+.history/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.local
