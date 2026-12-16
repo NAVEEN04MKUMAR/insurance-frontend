@@ -14,6 +14,69 @@ This project is the insurance-quoting client of a two-frontend, one-backend syst
 
 A broker enters a customer, one or more insured locations and the policies (with amounts) for each location. The backend generates a customer reference number, stores one row per policy line, and returns the quote grouped by location, which this app displays and lets you edit.
 
+## Quick start (clone and run)
+
+**Prerequisites**
+
+- [Node.js](https://nodejs.org/) 18 or newer (Vite 5 needs 18+; tested with Node 24 / npm 11)
+- [MySQL 8](https://dev.mysql.com/downloads/mysql/) - **required**: every quote is stored in MySQL by [product-backend](https://github.com/NAVEEN04MKUMAR/product-backend). This app does not need MongoDB (that is only for [product-frontend](https://github.com/NAVEEN04MKUMAR/product-frontend)).
+
+**1. Start the backend first** (terminal 1). Create the database and tables with the backend's `db/schema.sql`, then set the `DB_*` values in its `.env` (full table in the backend's [Quick start](https://github.com/NAVEEN04MKUMAR/product-backend#quick-start-clone-and-run)):
+
+```bash
+git clone https://github.com/NAVEEN04MKUMAR/product-backend.git
+cd product-backend
+npm install
+mysql -u root -p < db/schema.sql      # PowerShell: mysql -u root -p -e "source db/schema.sql"
+cp .env.example .env                  # PowerShell: Copy-Item .env.example .env
+```
+
+In `product-backend/.env` set `DB_HOST=localhost`, `DB_PORT=3306`, `DB_USER` / `DB_PASSWORD` (your MySQL account) and `DB_NAME=insurance` (the database `schema.sql` creates). Then:
+
+```bash
+npm start                             # API listening on http://localhost:3001/api
+                                      # Connected to MySQL database "insurance"
+```
+
+**2. Start this app** (terminal 2):
+
+```bash
+git clone https://github.com/NAVEEN04MKUMAR/insurance-frontend.git
+cd insurance-frontend
+cp .env.example .env          # macOS / Linux / Git Bash
+```
+
+```powershell
+Copy-Item .env.example .env   # Windows PowerShell
+```
+
+`.env` contains `VITE_API_URL=http://localhost:3001/api` (the backend URL including `/api`, also the default).
+
+```bash
+npm install
+npm run dev                   # VITE ... ready, Local: http://localhost:5174/
+```
+
+**3. Open** `http://localhost:5174` (it redirects to `/common`). The three pages talk to these backend routes:
+
+| Page | Create | Load by reference | Update a location |
+| --- | --- | --- | --- |
+| `/common` | `POST /api/common` | `GET /api/get-data/:ref` | `PUT /api/update-common` |
+| `/building` | `POST /api/building` | `GET /api/get-building-data/:ref` | `PUT /api/update-building-data` |
+| `/package` | `POST /api/package` | `GET /api/get-package-data/:ref` | `PUT /api/update-package-data` |
+
+Create a quote with a customer name, a location and at least one policy with an amount; the response shows the generated `AIC-CUST-...` reference, which you can paste into **Load quote** later.
+
+**Troubleshooting**
+
+- `Insurance database (MySQL) is not configured. Set DB_HOST, DB_USER, DB_PASSWORD and DB_NAME.` - the backend's `.env` is missing the `DB_*` values; fill them in and restart the backend.
+- `Database is unavailable. Please try again later.` - MySQL is not running or the credentials / `DB_NAME` are wrong (the backend console shows `MySQL connection failed: <code>`).
+- `Database tables are missing. Run db/schema.sql first.` - run the `mysql ... db/schema.sql` command above.
+- `Cannot reach the API. Is product-backend running?` - start the backend, or fix `VITE_API_URL` and restart `npm run dev`.
+- CORS errors - this app uses port 5174 so it can run next to product-frontend (5173), and the backend's default `CLIENT_ORIGIN` allows both. If 5174 is busy, Vite moves to the next free port; free 5174 or add the new origin to `CLIENT_ORIGIN`.
+
+For full details see [Getting started](#getting-started).
+
 ## Features
 
 - Three quote flows, linked from the top navigation:
@@ -106,6 +169,24 @@ The dev server uses port 5174 so it can run next to product-frontend (5173).
 - Sharing one form component between three flows by passing configuration instead of copying code
 - Avoiding stale React state: passing values explicitly (for example the reference to `fetchQuote`) and rendering what the API returns
 - Keeping a single, consistent request/response contract between frontend and backend
+
+## Optimization ideas
+
+**Performance**
+- `QuoteForm.jsx` keeps about a dozen `useState` values in one 300-line component, so every keystroke re-renders the policy list and the quote summary. Splitting it into smaller components (memoised `PolicySelector` and `QuoteSummary` with `React.memo`) or a `useReducer` would limit re-renders.
+- Load the three pages with `React.lazy` so each flow is its own chunk (the build is currently one JavaScript file of about 238 kB).
+
+**UX and accessibility**
+- Disable **Create quote** until a customer, a location and at least one policy with an amount are filled in, and show the message next to the field that is missing.
+- Copy-to-clipboard for the generated `AIC-CUST-...` reference, and remember the last loaded reference in the URL (for example `/common?ref=...`) so a quote can be reopened by link.
+- Errors already use `role="alert"`; give success notices `role="status"` too.
+
+**Code quality**
+- Vitest + React Testing Library tests for `QuoteForm` with axios mocked: create, load and update flows, and the `selectedPolicies()` mapping.
+- Share the request/response shapes with the backend (TypeScript types or a zod schema) instead of keeping `policyCatalog.js` in sync by hand.
+
+**DevOps**
+- A GitHub Actions workflow running `npm ci`, `npm run lint` and `npm run build`; a `docker-compose.yml` in product-backend with MySQL would let this app be tried without installing MySQL.
 
 ## Possible improvements
 
